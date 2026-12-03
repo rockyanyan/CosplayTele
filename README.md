@@ -1,6 +1,6 @@
 # CosplayTele for Android
 
-一个针对 [cosplaytele.com](https://cosplaytele.com/) 的原生 Android 客户端。应用直接读取站点公开的 WordPress REST API（`/wp-json/wp/v2`），把图集、搜索、分类标签、收藏、浏览历史与图片浏览整合进一个原生界面；界面设计参考了 [Han1meViewer](https://github.com/nsnans/Han1meViewer1)。
+一个针对 [cosplaytele.com](https://cosplaytele.com/) 的原生 Android 客户端。应用直接读取站点公开的 WordPress REST API（`/wp-json/wp/v2`），把图集、搜索、分类标签、收藏、浏览历史与图片浏览整合进一个原生界面。
 
 本项目为个人学习与技术研究用途的非官方客户端，不托管、不转载任何站点内容。
 
@@ -25,7 +25,7 @@
 
 ## 界面设计
 
-界面参考 Han1meViewer 的信息架构与视觉语言，而不是常见的底部导航栏：
+界面采用抽屉导航与沉浸式头图的信息架构，而不是常见的底部导航栏：
 
 - **抽屉导航**：侧滑 `NavigationView`，分组为「主页 / 发现 / 搜索」「收藏」「历史 / 下载」「设置」，带应用头部头像。
 - **折叠横幅**：首页顶部 240dp `CollapsingToolbarLayout` 视差封面，深色渐变蒙层与红色竖条标题，滚动时工具栏固定。
@@ -51,7 +51,7 @@ Release APK（包名 `com.cosplaytele.app`，minSdk 24 / targetSdk 35，使用�
 | 版本 | 文件 | 说明 |
 | --- | --- | --- |
 | 1.3.0 | [`apk/CosplayTele-1.3.apk`](apk/CosplayTele-1.3.apk) | 当前版本：历史记录 + 真实下载管理器 + 整相册批量下载 |
-| 1.2.0 | [`apk/CosplayTele-1.2.apk`](apk/CosplayTele-1.2.apk) | Han1meViewer 风格抽屉 + 视差横幅界面 |
+| 1.2.0 | [`apk/CosplayTele-1.2.apk`](apk/CosplayTele-1.2.apk) | 抽屉导航 + 视差横幅界面 |
 | 1.1.0 | [`apk/CosplayTele-1.1.apk`](apk/CosplayTele-1.1.apk) | 系统 DNS / VPN 网络修复 |
 | 1.0.0 | [`apk/CosplayTele-1.0.apk`](apk/CosplayTele-1.0.apk) | 初版，四个底部标签页 |
 
