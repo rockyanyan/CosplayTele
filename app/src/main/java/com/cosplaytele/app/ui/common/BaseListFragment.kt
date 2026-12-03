@@ -41,6 +41,23 @@ abstract class BaseListFragment : Fragment() {
 
     abstract suspend fun fetch(page: Int): PagedPosts
 
+    /** Called on pull-to-refresh before the list reloads. */
+    protected open fun onRefresh() {}
+
+    /** Hook for subclasses that supply a custom banner (e.g. random recommendation).
+     *  Called after every page load; subclasses should guard repeated invocations. */
+    protected open fun loadBanner() {
+        if (bannerLoaded || items.isEmpty()) return
+        bannerLoaded = true
+        showBanner(items[0])
+    }
+
+    protected fun showBanner(card: PostCard) {
+        bannerCover?.load(card.cover) { crossfade(true) }
+        bannerTitle?.text = card.displayTitle
+        bannerButton?.setOnClickListener { openDetail(card) }
+    }
+
     override fun onCreateView(i: LayoutInflater, c: ViewGroup?, s: Bundle?): View {
         val root = i.inflate(layoutRes(), c, false)
         refresh = root.findViewById(R.id.refresh)
@@ -70,7 +87,11 @@ abstract class BaseListFragment : Fragment() {
         recycler.layoutManager = GridLayoutManager(requireContext(), cols)
         recycler.adapter = adapter
         refresh.setColorSchemeResources(R.color.accent_red, R.color.accent)
-        refresh.setOnRefreshListener { controller?.reset() }
+        refresh.setOnRefreshListener {
+            bannerLoaded = false
+            onRefresh()
+            controller?.reset()
+        }
         controller = PagedController(
             scope = lifecycleScope, recycler = recycler, columns = cols,
             load = { fetch(it) },
@@ -102,13 +123,7 @@ abstract class BaseListFragment : Fragment() {
         adapter.submitList(items.toList())
         if (result.page <= 1) recycler.scrollToPosition(0)
         empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
-        if (!bannerLoaded && items.isNotEmpty()) {
-            bannerLoaded = true
-            val first = items[0]
-            bannerCover?.load(first.cover) { crossfade(true) }
-            bannerTitle?.text = first.displayTitle
-            bannerButton?.setOnClickListener { openDetail(first) }
-        }
+        loadBanner()
     }
 
     open fun openDetail(card: PostCard) {

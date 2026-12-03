@@ -21,7 +21,7 @@ import com.cosplaytele.app.ui.settings.SettingsActivity
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 
-/** Main screen: navigation drawer (Han1meViewer style) + single fragment container. */
+/** Main screen: navigation drawer + single fragment container. */
 class MainActivity : AppCompatActivity(), NavigationView.OnNavigationItemSelectedListener {
     private lateinit var b: ActivityMainBinding
     private var currentNavId: Int = R.id.nav_home

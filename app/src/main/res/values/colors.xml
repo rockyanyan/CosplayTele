@@ -21,7 +21,7 @@
     <color name="chip_text_normal">#FFC6CCD8</color>
     <color name="chip_text_checked">#FFFFFFFF</color>
 
-    <!-- Han1meViewer-style accents -->
+    <!-- Brand accents -->
     <color name="accent_red">#FFFF4359</color>
     <color name="brand_red">#FFFF0000</color>
     <color name="scrim_start">#00000000</color>

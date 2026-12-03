@@ -8,6 +8,8 @@ import com.cosplaytele.app.data.model.PostDetail
 import com.cosplaytele.app.data.net.Api
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
 import java.net.URLEncoder
 
@@ -58,6 +60,23 @@ object Repository {
     suspend fun latest(page: Int): PagedPosts {
         val path = "/wp-json/wp/v2/posts?per_page=$PAGE_SIZE&page=$page&_embed&orderby=date&order=desc"
         return parsePage(Api.jsonArray(path), page)
+    }
+
+    /**
+     * Pick a random gallery for the home banner.
+     * The site's REST API rejects orderby=rand, so we choose a random page from
+     * X-WP-TotalPages, then a random post with a cover from that page.
+     */
+    suspend fun randomBanner(): PostCard? {
+        val pages = withContext(Dispatchers.IO) {
+            Api.totalPages("/wp-json/wp/v2/posts?per_page=$PAGE_SIZE", PAGE_SIZE)
+        }
+        val page = if (pages > 1) (1..pages).random() else 1
+        val result = runCatching {
+            parsePage(Api.jsonArray("/wp-json/wp/v2/posts?per_page=$PAGE_SIZE&page=$page&_embed"), page)
+        }.getOrNull() ?: return null
+        val withCover = result.items.filter { it.cover.isNotEmpty() }
+        return (withCover.ifEmpty { result.items }).randomOrNull()
     }
 
     /** Search posts by keyword. */

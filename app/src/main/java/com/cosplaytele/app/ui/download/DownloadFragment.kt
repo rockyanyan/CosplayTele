@@ -101,21 +101,27 @@ class DownloadFragment : Fragment() {
 
     private fun openFile(task: DownloadTask) {
         val path = task.filePath
-        if (path.isBlank() || !File(path).exists()) {
+        if (path.isBlank()) {
             Toast.makeText(requireContext(), R.string.download_failed, Toast.LENGTH_SHORT).show()
             return
         }
         runCatching {
-            val uri: Uri = if (path.contains("/external_files/") || path.contains("/files/")) {
-                val rel = path.substringAfter("files/")
-                FileProvider.getUriForFile(requireContext(), "${requireContext().packageName}.fileprovider", File(requireContext().getExternalFilesDir(null), rel))
-            } else {
-                FileProvider.getUriForFile(requireContext(), "${requireContext().packageName}.fileprovider", File(path))
+            val uri: Uri = when {
+                path.startsWith("content://") -> Uri.parse(path)
+                !File(path).exists() -> {
+                    Toast.makeText(requireContext(), R.string.download_failed, Toast.LENGTH_SHORT).show()
+                    return
+                }
+                path.contains("/external_files/") || path.contains("/files/") -> {
+                    val rel = path.substringAfter("files/")
+                    FileProvider.getUriForFile(requireContext(), "${requireContext().packageName}.fileprovider", File(requireContext().getExternalFilesDir(null), rel))
+                }
+                else -> FileProvider.getUriForFile(requireContext(), "${requireContext().packageName}.fileprovider", File(path))
             }
             val mime = task.mime.ifEmpty { "application/octet-stream" }
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, mime)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             }
             startActivity(intent)
         }.onFailure {

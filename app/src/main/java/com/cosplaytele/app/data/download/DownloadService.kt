@@ -8,8 +8,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.provider.DocumentsContract
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.cosplaytele.app.R
@@ -24,11 +26,14 @@ import kotlinx.coroutines.launch
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 
-/** Foreground download service: file + batch gallery downloads with HTTP Range resume. */
+/** Foreground download service: file + batch gallery downloads with HTTP Range resume.
+ *  Supports app-private storage, a typed absolute path, and SAF tree folders
+ *  (Android 11+ scoped storage requires writing through ContentResolver). */
 class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<Long, Job>()
@@ -63,7 +68,6 @@ class DownloadService : Service() {
         return START_STICKY
     }
 
-    /** Download a whole gallery into its own folder. */
     private fun enqueueBatch(urls: List<String>, title: String) {
         if (urls.isEmpty()) return
         val folder = sanitize(title).take(60).ifEmpty { "gallery_" + System.currentTimeMillis() }
@@ -71,10 +75,8 @@ class DownloadService : Service() {
     }
 
     private fun enqueueOne(url: String, group: String, source: String) {
-        // Derive a readable filename from the URL, keeping the extension.
         val name = derivedName(source.ifEmpty { url })
         val task = DownloadTask(url = url, fileName = name, mime = guessMime(name))
-        // Persist a targetFolder hint inside fileName prefix is messy; use a parallel map via filePath once started.
         DownloadStore.upsert(task)
         val job = scope.launch { run(task, group) }
         jobs[task.id] = job
@@ -86,12 +88,19 @@ class DownloadService : Service() {
             notifyProgress(0, 0, getString(R.string.download_wifi_only))
             jobs.remove(task.id); stopSelfIfIdle(); return
         }
-        val base = saveDir()
-        val dir = File(base, group)
-        if (!dir.exists()) runCatching { dir.mkdirs() }
-        val file = File(dir, uniqueName(task.fileName, dir))
-        var done = if (file.exists()) file.length() else 0L
-        var current = task.copy(filePath = file.absolutePath, status = DownloadTask.STATUS_RUNNING, doneBytes = done)
+
+        // Resolve a writable target. Returns null only when the chosen folder is unavailable.
+        val target = openTarget(task.fileName, group)
+        if (target == null) {
+            val reason = getString(R.string.download_folder_error)
+            DownloadStore.upsert(task.copy(status = DownloadTask.STATUS_FAILED, error = reason))
+            notifyProgress(0, 0, reason)
+            jobs.remove(task.id); stopSelfIfIdle(); return
+        }
+        val (out, location, resumeSupported) = target
+        var done = resumeOffset(location, resumeSupported)
+
+        var current = task.copy(filePath = location, status = DownloadTask.STATUS_RUNNING, doneBytes = done)
         DownloadStore.upsert(current)
         try {
             val builder = Request.Builder()
@@ -104,7 +113,8 @@ class DownloadService : Service() {
                 if (!resp.isSuccessful && resp.code != 206) throw IllegalStateException("HTTP ${resp.code}")
                 val total = if (append) done + (resp.body?.contentLength() ?: 0)
                             else (resp.body?.contentLength() ?: 0)
-                val out = if (append) FileOutputStream(file, true) else FileOutputStream(file)
+
+                // out was opened in append mode for File resume, or "wt" for a fresh SAF document.
                 out.use { o ->
                     resp.body?.byteStream()?.use { input ->
                         val buf = ByteArray(64 * 1024)
@@ -137,6 +147,85 @@ class DownloadService : Service() {
         }
     }
 
+    /**
+     * Open a writable stream for this download.
+     * Returns [OutputStream, locationString, resumeSupported].
+     * location is either an absolute path (File storage) or a content:// URI (SAF).
+     */
+    private fun openTarget(name: String, group: String): Triple<OutputStream, String, Boolean>? {
+        val treeUriStr = Settings.downloadTreeUri
+        if (treeUriStr.isNotBlank()) {
+            // SAF tree — required for custom folders on Android 11+.
+            val treeUri = runCatching { Uri.parse(treeUriStr) }.getOrNull() ?: return null
+            val resolver = contentResolver
+            val rootId = DocumentsContract.getTreeDocumentId(treeUri)
+            val root = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId)
+            val folderUri = findOrCreateFolder(resolver, treeUri, root, group) ?: return null
+            val finalName = uniqueNameSaf(resolver, treeUri, folderUri, name)
+            val mime = guessMime(finalName)
+            val doc = runCatching {
+                DocumentsContract.createDocument(resolver, folderUri, mime, finalName)
+            }.getOrNull() ?: return null
+            val os = runCatching { resolver.openOutputStream(doc, "wt") }.getOrNull()
+                ?: return null
+            // SAF streams are freshly created/truncated, so HTTP Range resume is not reused.
+            return Triple(os, doc.toString(), false)
+        }
+
+        // File-based storage: typed absolute path, else app-private default.
+        val base = saveDir()
+        val dir = File(base, group)
+        if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory) return null
+        val file = File(dir, uniqueName(name, dir))
+        val os = runCatching { FileOutputStream(file, file.exists()) }.getOrNull() ?: return null
+        return Triple(os, file.absolutePath, true)
+    }
+
+    /** Existing bytes resumed for a File target; SAF starts at 0. */
+    private fun resumeOffset(location: String, resumeSupported: Boolean): Long =
+        if (resumeSupported) runCatching { File(location).length() }.getOrDefault(0L) else 0L
+
+    private fun findOrCreateFolder(
+        resolver: android.content.ContentResolver,
+        treeUri: Uri,
+        parent: Uri,
+        name: String,
+    ): Uri? {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, DocumentsContract.getDocumentId(parent))
+        val projection = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        resolver.query(childrenUri, projection, null, null, null)?.use { c ->
+            while (c.moveToNext()) {
+                if (name.equals(c.getString(1), ignoreCase = true)) {
+                    return DocumentsContract.buildDocumentUriUsingTree(treeUri, c.getString(0))
+                }
+            }
+        }
+        return runCatching {
+            DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, name)
+        }.getOrNull()
+    }
+
+    private fun uniqueNameSaf(
+        resolver: android.content.ContentResolver,
+        treeUri: Uri,
+        folder: Uri,
+        name: String,
+    ): String {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, DocumentsContract.getDocumentId(folder))
+        val projection = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        val existing = HashSet<String>()
+        resolver.query(childrenUri, projection, null, null, null)?.use { c ->
+            while (c.moveToNext()) existing.add(c.getString(0))
+        }
+        if (!existing.contains(name)) return name
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var i = 1
+        while (existing.contains("${base}_$i$ext")) i++
+        return "${base}_$i$ext"
+    }
+
     private fun retryFailed() {
         DownloadStore.all().filter { it.status == DownloadTask.STATUS_FAILED }.forEach { t ->
             DownloadStore.upsert(t.copy(status = DownloadTask.STATUS_PENDING, error = ""))
@@ -153,6 +242,7 @@ class DownloadService : Service() {
                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
+    /** File-system fallback: typed path when no SAF tree, else app-private. */
     private fun saveDir(): File {
         val custom = Settings.downloadPath
         return if (custom.isNotBlank()) File(custom)

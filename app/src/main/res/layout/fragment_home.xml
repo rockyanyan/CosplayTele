@@ -42,7 +42,7 @@
 
             </FrameLayout>
 
-            <!-- Han1meViewer-style banner: red strip + title + desc + arrow -->
+            <!-- Banner: red strip + title + desc + arrow -->
             <LinearLayout
                 android:id="@+id/banner"
                 android:layout_width="match_parent"

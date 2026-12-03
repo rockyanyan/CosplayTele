@@ -1,6 +1,9 @@
 package com.cosplaytele.app
 
 import android.app.Application
+import android.content.Context
+import android.content.res.Configuration
+import androidx.appcompat.app.AppCompatDelegate
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
@@ -25,6 +28,31 @@ class App : Application(), ImageLoaderFactory {
         HistoryStore.init(this)
         FavoriteStore.init(this)
         DownloadStore.init(this)
+    }
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(applyLanguage(base))
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyLanguage(this)
+    }
+
+    companion object {
+        fun applyLanguage(context: Context): Context {
+            val code = if (Settings.isInitialized) Settings.language else Settings.LANG_SYSTEM
+            if (code.isEmpty()) return context
+            val locale = java.util.Locale(code)
+            java.util.Locale.setDefault(locale)
+            val config = context.resources.configuration
+            config.setLocale(locale)
+            return context.createConfigurationContext(config)
+        }
+
+        const val Api_HOST = "cosplaytele.com"
+        lateinit var instance: App
+            private set
     }
 
     override fun newImageLoader(): ImageLoader {
@@ -65,11 +93,5 @@ class App : Application(), ImageLoaderFactory {
             .memoryCachePolicy(CachePolicy.ENABLED)
             .crossfade(180)
             .build()
-    }
-
-    companion object {
-        const val Api_HOST = "cosplaytele.com"
-        lateinit var instance: App
-            private set
     }
 }

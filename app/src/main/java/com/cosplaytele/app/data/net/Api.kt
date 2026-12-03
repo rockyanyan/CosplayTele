@@ -4,6 +4,7 @@ import android.util.Log
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.InetAddress
@@ -115,6 +116,27 @@ object Api {
 
     fun json(path: String): JSONObject = JSONObject(get(path))
     fun jsonArray(path: String): JSONArray = JSONArray(get(path))
+
+    /**
+     * Read a response header via GET (HEAD is often stripped / blocked by CDNs,
+     * which used to make the random banner always pick page 1).
+     */
+    fun header(path: String, name: String): String? = try {
+        val url = if (path.startsWith("http")) path else BASE + path
+        val req = Request.Builder().url(url)
+            .header("User-Agent", UA).header("Connection", "close").build()
+        client().newCall(req).execute().use { resp: Response -> resp.header(name) }
+    } catch (e: Exception) {
+        lastError = describe(e)
+        null
+    }
+
+    /** Total page count for a posts query, from X-WP-TotalPages (or X-WP-Total / size). */
+    fun totalPages(path: String, perPage: Int = 1): Int {
+        header(path, "X-WP-TotalPages")?.toIntOrNull()?.let { if (it > 0) return it }
+        val total = header(path, "X-WP-Total")?.toIntOrNull() ?: 0
+        return if (total > 0 && perPage > 0) (total + perPage - 1) / perPage else 0
+    }
 
     fun imageHeaders(): Map<String, String> = mapOf(
         "User-Agent" to UA,
