@@ -50,7 +50,8 @@ Release APK（包名 `com.cosplaytele.app`，minSdk 24 / targetSdk 35，使用�
 
 | 版本 | 文件 | 说明 |
 | --- | --- | --- |
-| 1.4.1 | [`apk/CosplayTele-1.4.1.apk`](apk/CosplayTele-1.4.1.apk) | 当前版本：修复随机封面横幅（改用 GET 读取分页头，真正随机翻页）+ 修复自定义下载文件夹在 Android 11+ 下写入失败（改走 SAF ContentResolver） |
+| 1.4.2 | [`apk/CosplayTele-1.4.2.apk`](apk/CosplayTele-1.4.2.apk) | 当前版本：更换启动器图标（采用新提供的美术图） |
+| 1.4.1 | [`apk/CosplayTele-1.4.1.apk`](apk/CosplayTele-1.4.1.apk) | 修复随机封面横幅（改用 GET 读取分页头，真正随机翻页）+ 修复自定义下载文件夹在 Android 11+ 下写入失败（改走 SAF ContentResolver） |
 | 1.4.0 | [`apk/CosplayTele-1.4.apk`](apk/CosplayTele-1.4.apk) | 随机封面横幅 + 检查更新 + 中日英语言 + 切换下载文件夹（下载文件夹写入有兼容问题） |
 | 1.3.0 | [`apk/CosplayTele-1.3.apk`](apk/CosplayTele-1.3.apk) | 历史记录 + 真实下载管理器 + 整相册批量下载 |
 | 1.2.0 | [`apk/CosplayTele-1.2.apk`](apk/CosplayTele-1.2.apk) | 抽屉导航 + 视差横幅界面 |
