@@ -1,5 +1,8 @@
 <div align="center">
 
+<img src="docs/banner.png" alt="CosplayTele" width="100%" />
+
+
 # CosplayTele
 
 <img src="docs/screenshots/01_home.png" width="220" alt="App preview"/>
